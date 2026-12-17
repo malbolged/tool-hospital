@@ -128,7 +128,7 @@ Sentry's built-in AI Agents Tool Details dashboard showed 77 errors for 112 call
 
 I found the cause in Sentry's Vercel AI integration. It marks a tool span as failed only when the tool **throws**. MCP tools don't throw: they return `{ content, isError: true }`, and ai v7 wraps that in a `tool-result` part. So the error text lands in `gen_ai.tool.call.result` and the span stays green, while Sentry's own `mcp.server` span in the same trace says error.
 
-I wrote the fix (one branch in `enrichSpanOnEnd`, no exception capture because nothing was thrown). The first version patched the wrong bundle, and the second missed the wrapping. The third turned those spans red on a real trace. The patch, a test and the issue write-up are in the repo under [`upstream/sentry-javascript/`](https://github.com/malbolged/tool-hospital/tree/main/upstream/sentry-javascript), and I'm filing it upstream.
+I wrote the fix (one branch in `enrichSpanOnEnd`, no exception capture because nothing was thrown). The first version patched the wrong bundle, and the second missed the wrapping. The third turned those spans red on a real trace. The patch, a test and the issue write-up are in the repo under [`upstream/sentry-javascript/`](https://github.com/malbolged/tool-hospital/tree/main/upstream/sentry-javascript), and the upstream issue is [getsentry/sentry-javascript#27580](https://github.com/getsentry/sentry-javascript/issues/27580).
 
 **c) A second, smaller gap.** The docs say Vercel AI's `functionId` names your agent. The SDK records it as `gen_ai.function_id`, and the Agents dashboard groups by `gen_ai.agent.name`, so every AI SDK run showed up as "(no value)". I fill the name in `beforeSendSpan` for now.
 
