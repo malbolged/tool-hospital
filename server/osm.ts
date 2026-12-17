@@ -98,7 +98,9 @@ export async function overpass(query: string, timeoutMs = 30_000): Promise<OsmEl
       throw new UpstreamError(`Overpass returned HTTP ${res.status}: ${detail}`, res.status, 'overpass');
     }
     const body = (await res.json()) as { elements: OsmElement[]; remark?: string };
-    if (body.remark && /runtime error|timed out|out of memory/i.test(body.remark)) {
+    // Overpass only sets `remark` when the query did not finish (timeout, memory, runtime error),
+    // and the elements it sends with it are partial, so any remark is a failure.
+    if (body.remark) {
       throw new UpstreamError(`Overpass: ${body.remark}`, 504, 'overpass');
     }
     return body.elements;
@@ -154,7 +156,7 @@ export async function overpassWithMirrors(query: string, perMirrorMs = 8_000): P
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       if (!text.trimStart().startsWith('{')) throw new Error(`HTTP 200 with a non-JSON body: ${text.match(/Error<\/strong>:([^<]+)/)?.[1]?.trim() ?? text.slice(0, 80)}`);
       const body = JSON.parse(text) as { elements: OsmElement[]; remark?: string };
-      if (body.remark && /runtime error|timed out|out of memory/i.test(body.remark)) throw new Error(body.remark);
+      if (body.remark) throw new Error(`Overpass remark (partial result): ${body.remark}`); // see overpass() above
       attempts.push({ mirror, ms: Date.now() - t0 });
       cache.set(`op:${query}`, { at: Date.now(), value: body.elements });
       return { elements: body.elements, attempts };
