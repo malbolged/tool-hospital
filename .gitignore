@@ -1,0 +1,5 @@
+.env
+node_modules/
+dist/
+post/video/build/
+runs/*.log

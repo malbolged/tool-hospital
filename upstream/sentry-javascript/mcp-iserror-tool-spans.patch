@@ -1,0 +1,39 @@
+diff --git a/packages/server-utils/src/integrations/vercel-ai/vercel-ai-dc-subscriber.ts b/packages/server-utils/src/integrations/vercel-ai/vercel-ai-dc-subscriber.ts
+index 6bb3328..cf0a9f1 100644
+--- a/packages/server-utils/src/integrations/vercel-ai/vercel-ai-dc-subscriber.ts
++++ b/packages/server-utils/src/integrations/vercel-ai/vercel-ai-dc-subscriber.ts
+@@ -779,8 +779,16 @@ export function enrichSpanOnEnd(span: Span, data: VercelAiChannelMessage): void
+     const output = isObjectLike(result.output) ? result.output : undefined;
+     if (output?.type === 'tool-error') {
+       captureToolError(span, data, output.error);
+-    } else if (recordOutputs) {
+-      span.setAttribute(GEN_AI_TOOL_CALL_RESULT, stringify(result.output ?? result));
++    } else {
++      // MCP tools (for example through `@ai-sdk/mcp`) report a failure as a `CallToolResult` with
++      // `isError: true` instead of throwing, so the AI SDK hands it back as a normal result. Mark the
++      // span as failed so it counts as a tool error, but don't capture an exception: nothing was thrown.
++      if (isMcpErrorResult(output)) {
++        span.setStatus({ code: SPAN_STATUS_ERROR, message: 'tool_error' });
++      }
++      if (recordOutputs) {
++        span.setAttribute(GEN_AI_TOOL_CALL_RESULT, stringify(result.output ?? result));
++      }
+     }
+     return;
+   }
+@@ -993,6 +1001,15 @@ function operationUsage(result: Record<string, unknown>, providerMetadata: unkno
+   return total;
+ }
+ 
++/**
++ * Whether a tool output is an MCP `CallToolResult` reporting a failure (`isError: true`), either bare
++ * or wrapped in the AI SDK's `tool-result` content part.
++ */
++function isMcpErrorResult(output: Record<string, unknown> | undefined): boolean {
++  const candidate = output?.type === 'tool-result' && isObjectLike(output.output) ? output.output : output;
++  return candidate?.isError === true && Array.isArray(candidate.content);
++}
++
+ /**
+  * Cache token counts as the AI SDK normalizes them: v5 `cachedInputTokens`, v6 `inputTokenDetails`,
+  * v7 `inputTokens.{cacheRead,cacheWrite}`.
